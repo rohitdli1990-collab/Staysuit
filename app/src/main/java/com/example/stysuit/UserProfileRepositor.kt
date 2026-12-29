@@ -1,5 +1,36 @@
 package com.example.stysuit
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.shape.RoundedCornerShape
+import com.example.stysuit.ui.dashboard.GroupedCard
+import com.example.stysuit.ui.dashboard.IconBadge
+import com.example.stysuit.ui.dashboard.StatusPill
+import com.example.stysuit.ui.dashboard.StaySuiteDesignTheme
+import com.example.stysuit.ui.dashboard.StaySuiteDivider
+import com.example.stysuit.ui.dashboard.StaySuiteTheme
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -29,5 +60,175 @@ class UserProfileRepository {
         )
 
         profileRef.set(profile).await()
+    }
+
+    suspend fun getCompanyId(): String? {
+        val user = auth.currentUser ?: return null
+        val snapshot = db.collection("users")
+            .document(user.uid)
+            .get()
+            .await()
+        return snapshot.getString("companyId")?.takeIf { it.isNotBlank() }
+    }
+
+    suspend fun hasCompany(): Boolean = getCompanyId() != null
+}
+
+@Composable
+fun UserProfileStatusScreen(
+    email: String,
+    fullName: String,
+    accountStatus: String,
+    companyId: String?,
+    modifier: Modifier = Modifier,
+    onRegisterCompanyClick: () -> Unit = {},
+    onContinueClick: () -> Unit = {}
+) {
+    val palette = StaySuiteTheme.palette
+    val isActive = accountStatus.equals("ACTIVE", ignoreCase = true)
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(palette.canvas)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconBadge(
+                iconRes = R.drawable.ic_ss_people,
+                contentDescription = null,
+                containerColor = palette.sageSoft,
+                iconTint = palette.sageInk,
+                size = 42.dp,
+                iconSize = 22.dp,
+                cornerRadius = 12.dp
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column {
+                Text(
+                    text = "Account profile",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = palette.inkPrimary
+                )
+                Text(
+                    text = "Synced with Firestore users collection",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.inkSecondary
+                )
+            }
+        }
+
+        GroupedCard(
+            cornerRadius = 16.dp,
+            contentPadding = PaddingValues(0.dp)
+        ) {
+            ProfileDetailRow(label = "Email", value = email.ifBlank { "Not set" })
+            StaySuiteDivider(modifier = Modifier.padding(horizontal = 16.dp))
+            ProfileDetailRow(label = "Full name", value = fullName.ifBlank { "Pending setup" })
+            StaySuiteDivider(modifier = Modifier.padding(horizontal = 16.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Account status",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = palette.inkSecondary,
+                    modifier = Modifier.weight(1f)
+                )
+                StatusPill(
+                    text = accountStatus,
+                    containerColor = if (isActive) palette.sageSoft else palette.amberSoft,
+                    contentColor = if (isActive) palette.sageInk else palette.amberInk
+                )
+            }
+            StaySuiteDivider(modifier = Modifier.padding(horizontal = 16.dp))
+            ProfileDetailRow(
+                label = "Company ID",
+                value = companyId ?: "Not registered"
+            )
+        }
+
+        Spacer(modifier = Modifier.height(4.dp))
+
+        if (companyId.isNullOrBlank()) {
+            Button(
+                onClick = onRegisterCompanyClick,
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = palette.accent,
+                    contentColor = Color.White
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
+            ) {
+                Text(
+                    text = "Register company",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+                )
+            }
+        } else {
+            Button(
+                onClick = onContinueClick,
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = palette.accent,
+                    contentColor = Color.White
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
+            ) {
+                Text(
+                    text = "Open dashboard",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileDetailRow(
+    label: String,
+    value: String
+) {
+    val palette = StaySuiteTheme.palette
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = palette.inkSecondary,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+            color = palette.inkPrimary
+        )
+    }
+}
+
+@Preview(showBackground = true, widthDp = 390, heightDp = 844, name = "User Profile (Pending)")
+@Composable
+fun UserProfileStatusPreview() {
+    StaySuiteDesignTheme {
+        UserProfileStatusScreen(
+            email = "asha@harborline.com",
+            fullName = "Asha Mehta",
+            accountStatus = "PENDING",
+            companyId = null
+        )
     }
 }

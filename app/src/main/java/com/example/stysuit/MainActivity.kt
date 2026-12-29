@@ -1,30 +1,79 @@
-
 package com.example.stysuit
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.*
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.stysuit.ui.dashboard.GroupedCard
+import com.example.stysuit.ui.dashboard.IconBadge
+import com.example.stysuit.ui.dashboard.StaySuiteDashboardInteractive
+import com.example.stysuit.ui.dashboard.StaySuiteDesignTheme
+import com.example.stysuit.ui.dashboard.StaySuiteTheme
 import com.example.stysuit.ui.theme.AuthViewModel
-import com.example.stysuit.ui.theme.StysuitTheme
+import com.staysuite.app.data.company.CompanyRepositoryRegistrationScreen
+
+enum class AppDestination {
+    CheckingCompany,
+    Dashboard,
+    CompanyRegistration
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
 
         setContent {
-            MaterialTheme {
+            StaySuiteDesignTheme {
                 StaySuiteApp()
             }
         }
@@ -36,11 +85,13 @@ fun StaySuiteApp(
     authViewModel: AuthViewModel = viewModel()
 ) {
     val state by authViewModel.state.collectAsStateWithLifecycle()
+    val profileRepository = remember { UserProfileRepository() }
 
     StaySuiteApp(
         isLoggedIn = state.isLoggedIn,
         isLoading = state.isLoading,
         error = state.error,
+        checkHasCompany = { profileRepository.hasCompany() },
         onLogin = authViewModel::login,
         onRegister = authViewModel::register,
         onLogout = authViewModel::logout
@@ -54,148 +105,340 @@ fun StaySuiteApp(
     error: String?,
     onLogin: (String, String) -> Unit,
     onRegister: (String, String) -> Unit,
-    onLogout: () -> Unit
+    onLogout: () -> Unit,
+    checkHasCompany: suspend () -> Boolean = { true },
+    initialDestination: AppDestination? = null
 ) {
+    var pendingCompanySetup by remember { mutableStateOf(false) }
+    var currentDestination by remember {
+        mutableStateOf(initialDestination ?: AppDestination.CheckingCompany)
+    }
+
+    LaunchedEffect(isLoggedIn) {
+        if (!isLoggedIn) {
+            currentDestination = AppDestination.CheckingCompany
+            return@LaunchedEffect
+        }
+        if (initialDestination != null) {
+            currentDestination = initialDestination
+            return@LaunchedEffect
+        }
+        if (pendingCompanySetup) {
+            pendingCompanySetup = false
+            currentDestination = AppDestination.CompanyRegistration
+            return@LaunchedEffect
+        }
+        currentDestination = AppDestination.CheckingCompany
+        val hasCompany = try {
+            checkHasCompany()
+        } catch (_: Exception) {
+            false
+        }
+        currentDestination = if (hasCompany) {
+            AppDestination.Dashboard
+        } else {
+            AppDestination.CompanyRegistration
+        }
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = StaySuiteTheme.palette.canvas
+    ) {
+        if (isLoggedIn) {
+            when (currentDestination) {
+                AppDestination.CheckingCompany -> {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            CircularProgressIndicator(
+                                color = StaySuiteTheme.palette.accent,
+                                strokeWidth = 2.5.dp,
+                                modifier = Modifier.size(32.dp)
+                            )
+                            Text(
+                                text = "Loading your workspace...",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = StaySuiteTheme.palette.inkSecondary
+                            )
+                        }
+                    }
+                }
+
+                AppDestination.Dashboard -> {
+                    StaySuiteDashboardInteractive(
+                        onOpenCompanyRegistration = {
+                            currentDestination = AppDestination.CompanyRegistration
+                        },
+                        onLogout = {
+                            pendingCompanySetup = false
+                            onLogout()
+                        }
+                    )
+                }
+
+                AppDestination.CompanyRegistration -> {
+                    BackHandler {
+                        currentDestination = AppDestination.Dashboard
+                    }
+                    CompanyRepositoryRegistrationScreen(
+                        onBackClick = {
+                            currentDestination = AppDestination.Dashboard
+                        },
+                        onContinueClick = {
+                            currentDestination = AppDestination.Dashboard
+                        }
+                    )
+                }
+            }
+        } else {
+            StaySuiteAuthScreen(
+                isLoading = isLoading,
+                error = error,
+                onLogin = { email, password ->
+                    pendingCompanySetup = false
+                    onLogin(email, password)
+                },
+                onRegister = { email, password ->
+                    pendingCompanySetup = true
+                    onRegister(email, password)
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun StaySuiteAuthScreen(
+    isLoading: Boolean,
+    error: String?,
+    onLogin: (String, String) -> Unit,
+    onRegister: (String, String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = StaySuiteTheme.palette
     var isRegister by remember { mutableStateOf(false) }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
 
-    Surface(
-        modifier = Modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.background
-    ) {
-        if (isLoggedIn) {
-            DashboardScreen(
-                onLogout = onLogout
-            )
-        } else {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                Text(
-                    text = "StaySuite",
-                    style = MaterialTheme.typography.headlineLarge
-                )
-
-                Spacer(Modifier.height(8.dp))
-
-                Text(
-                    text = if (isRegister)
-                        "Create your account"
-                    else
-                        "Hotel Management System"
-                )
-
-                Spacer(Modifier.height(32.dp))
-
-                OutlinedTextField(
-                    value = email,
-                    onValueChange = { email = it },
-                    label = { Text("Email address") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Spacer(Modifier.height(12.dp))
-
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it },
-                    label = { Text("Password") },
-                    singleLine = true,
-                    visualTransformation =
-                        PasswordVisualTransformation(),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Spacer(Modifier.height(20.dp))
-
-                if (error != null) {
-                    Text(
-                        text = error,
-                        color = MaterialTheme.colorScheme.error
-                    )
-                    Spacer(Modifier.height(12.dp))
-                }
-
-                Button(
-                    onClick = {
-                        if (isRegister) {
-                            onRegister(email, password)
-                        } else {
-                            onLogin(email, password)
-                        }
-                    },
-                    enabled = !isLoading,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    if (isLoading) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(20.dp),
-                            strokeWidth = 2.dp
-                        )
-                    } else {
-                        Text(
-                            if (isRegister) "Create Account"
-                            else "Sign In"
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(16.dp))
-
-                TextButton(
-                    onClick = {
-                        isRegister = !isRegister
-                    }
-                ) {
-                    Text(
-                        if (isRegister)
-                            "Already have an account? Sign in"
-                        else
-                            "New to StaySuite? Create account"
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun DashboardScreen(onLogout: () -> Unit) {
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+            .background(palette.canvas)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .imePadding()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 24.dp),
         verticalArrangement = Arrangement.Center
     ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconBadge(
+                iconRes = R.drawable.ic_ss_building,
+                contentDescription = null,
+                containerColor = palette.accentSoft,
+                iconTint = palette.accent,
+                size = 42.dp,
+                iconSize = 22.dp,
+                cornerRadius = 12.dp
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column {
+                Text(
+                    text = "StaySuite",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = palette.inkPrimary
+                )
+                Text(
+                    text = "Hotel Portfolio Management",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.inkSecondary
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(28.dp))
+
         Text(
-            text = "Welcome to StaySuite!",
-            style = MaterialTheme.typography.headlineMedium
+            text = if (isRegister) "Create account" else "Welcome back",
+            style = MaterialTheme.typography.headlineLarge,
+            color = palette.inkPrimary
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = if (isRegister) {
+                "Sign up to register your company and manage your properties."
+            } else {
+                "Sign in to monitor occupancy, bookings, attendance, and spend."
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = palette.inkSecondary
         )
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(20.dp))
 
-        Text("You are successfully authenticated.")
+        GroupedCard(
+            cornerRadius = 18.dp,
+            contentPadding = PaddingValues(16.dp)
+        ) {
+            Text(
+                text = "Email address",
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                ),
+                color = palette.inkPrimary
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            OutlinedTextField(
+                value = email,
+                onValueChange = { email = it },
+                placeholder = {
+                    Text(
+                        text = "name@company.com",
+                        color = palette.inkTertiary
+                    )
+                },
+                singleLine = true,
+                enabled = !isLoading,
+                shape = RoundedCornerShape(12.dp),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Email,
+                    imeAction = ImeAction.Next
+                ),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = palette.canvas,
+                    unfocusedContainerColor = palette.canvas,
+                    focusedBorderColor = palette.accent,
+                    unfocusedBorderColor = palette.surfaceBorder,
+                    cursorColor = palette.accent
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
 
-        Spacer(Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-        Button(onClick = onLogout) {
-            Text("Logout")
+            Text(
+                text = "Password",
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                ),
+                color = palette.inkPrimary
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            OutlinedTextField(
+                value = password,
+                onValueChange = { password = it },
+                placeholder = {
+                    Text(
+                        text = "Minimum 6 characters",
+                        color = palette.inkTertiary
+                    )
+                },
+                singleLine = true,
+                enabled = !isLoading,
+                visualTransformation = PasswordVisualTransformation(),
+                shape = RoundedCornerShape(12.dp),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Password,
+                    imeAction = ImeAction.Done
+                ),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = palette.canvas,
+                    unfocusedContainerColor = palette.canvas,
+                    focusedBorderColor = palette.accent,
+                    unfocusedBorderColor = palette.surfaceBorder,
+                    cursorColor = palette.accent
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        if (error != null) {
+            Spacer(modifier = Modifier.height(12.dp))
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                color = palette.roseSoft,
+                border = BorderStroke(1.dp, palette.roseInk.copy(alpha = 0.25f))
+            ) {
+                Text(
+                    text = error,
+                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                    color = palette.roseInk,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(20.dp))
+
+        Button(
+            onClick = {
+                if (isRegister) {
+                    onRegister(email, password)
+                } else {
+                    onLogin(email, password)
+                }
+            },
+            enabled = !isLoading,
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = palette.accent,
+                contentColor = Color.White,
+                disabledContainerColor = palette.accent.copy(alpha = 0.6f),
+                disabledContentColor = Color.White.copy(alpha = 0.9f)
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp)
+        ) {
+            if (isLoading) {
+                CircularProgressIndicator(
+                    color = Color.White,
+                    strokeWidth = 2.dp,
+                    modifier = Modifier.size(20.dp)
+                )
+            } else {
+                Text(
+                    text = if (isRegister) "Create Account" else "Sign In",
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp
+                    )
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        TextButton(
+            onClick = { isRegister = !isRegister },
+            modifier = Modifier.align(Alignment.CenterHorizontally)
+        ) {
+            Text(
+                text = if (isRegister) {
+                    "Already have an account? Sign in"
+                } else {
+                    "New to StaySuite? Create account"
+                },
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = palette.accent
+            )
         }
     }
 }
 
-@Preview(showBackground = true)
+@Preview(showBackground = true, widthDp = 390, heightDp = 844, name = "Auth Screen")
 @Composable
 fun StaySuiteAppPreview() {
-    StysuitTheme {
+    StaySuiteDesignTheme {
         StaySuiteApp(
             isLoggedIn = false,
             isLoading = false,
@@ -203,6 +446,37 @@ fun StaySuiteAppPreview() {
             onLogin = { _, _ -> },
             onRegister = { _, _ -> },
             onLogout = {}
+        )
+    }
+}
+
+@Preview(showBackground = true, widthDp = 390, heightDp = 844, name = "Logged In Dashboard")
+@Composable
+fun StaySuiteAppDashboardPreview() {
+    StaySuiteDesignTheme {
+        StaySuiteApp(
+            isLoggedIn = true,
+            isLoading = false,
+            error = null,
+            initialDestination = AppDestination.Dashboard,
+            onLogin = { _, _ -> },
+            onRegister = { _, _ -> },
+            onLogout = {}
+        )
+    }
+}
+
+@Preview(showBackground = true, widthDp = 390, heightDp = 844, name = "Company Registration")
+@Composable
+fun StaySuiteAppCompanyRegistrationPreview() {
+    StaySuiteDesignTheme {
+        com.example.stysuit.ui.company.CompanyRegistrationScreen(
+            state = com.example.stysuit.ui.company.CompanyRegistrationUiState(
+                companyName = "Harborline Hospitality",
+                contactName = "Asha Mehta",
+                phone = "+1 555 014 8890"
+            ),
+            onBackClick = {}
         )
     }
 }
