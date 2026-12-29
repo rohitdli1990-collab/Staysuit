@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "295436106890",
+    "project_id": "stysuit",
+    "storage_bucket": "stysuit.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:295436106890:android:5a67e446a85fdacd8ec173",
+        "android_client_info": {
+          "package_name": "com.example.stysuit"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA1_o7K5UBF9ZakhZWjY-rvh8leC6IbjFw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
