@@ -53,6 +53,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.stysuit.ui.company.CompanyRegistrationScreen
+import com.example.stysuit.ui.company.CompanyRegistrationUiState
 import com.example.stysuit.ui.dashboard.GroupedCard
 import com.example.stysuit.ui.dashboard.IconBadge
 import com.example.stysuit.ui.dashboard.StaySuiteDashboardInteractive
@@ -64,7 +66,8 @@ import com.staysuite.app.data.company.CompanyRepositoryRegistrationScreen
 enum class AppDestination {
     CheckingCompany,
     Dashboard,
-    CompanyRegistration
+    CompanyRegistration,
+    Profile,
 }
 
 class MainActivity : ComponentActivity() {
@@ -82,7 +85,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun StaySuiteApp(
-    authViewModel: AuthViewModel = viewModel()
+    authViewModel: AuthViewModel = viewModel(),
 ) {
     val state by authViewModel.state.collectAsStateWithLifecycle()
     val profileRepository = remember { UserProfileRepository() }
@@ -91,10 +94,10 @@ fun StaySuiteApp(
         isLoggedIn = state.isLoggedIn,
         isLoading = state.isLoading,
         error = state.error,
-        checkHasCompany = { profileRepository.hasCompany() },
+        loadProfile = { profileRepository.getProfile() },
         onLogin = authViewModel::login,
         onRegister = authViewModel::register,
-        onLogout = authViewModel::logout
+        onLogout = authViewModel::logout,
     )
 }
 
@@ -106,17 +109,19 @@ fun StaySuiteApp(
     onLogin: (String, String) -> Unit,
     onRegister: (String, String) -> Unit,
     onLogout: () -> Unit,
-    checkHasCompany: suspend () -> Boolean = { true },
-    initialDestination: AppDestination? = null
+    loadProfile: suspend () -> UserProfile = { UserProfile() },
+    initialDestination: AppDestination? = null,
 ) {
     var pendingCompanySetup by remember { mutableStateOf(false) }
     var currentDestination by remember {
         mutableStateOf(initialDestination ?: AppDestination.CheckingCompany)
     }
+    var userProfile by remember { mutableStateOf(UserProfile()) }
 
     LaunchedEffect(isLoggedIn) {
         if (!isLoggedIn) {
             currentDestination = AppDestination.CheckingCompany
+            userProfile = UserProfile()
             return@LaunchedEffect
         }
         if (initialDestination != null) {
@@ -129,42 +134,53 @@ fun StaySuiteApp(
             return@LaunchedEffect
         }
         currentDestination = AppDestination.CheckingCompany
-        val hasCompany = try {
-            checkHasCompany()
+        val profile = try {
+            loadProfile()
         } catch (_: Exception) {
-            false
+            UserProfile()
         }
-        currentDestination = if (hasCompany) {
+        userProfile = profile
+        currentDestination = if (profile.companyId != null) {
             AppDestination.Dashboard
         } else {
             AppDestination.CompanyRegistration
         }
     }
 
+    LaunchedEffect(currentDestination, isLoggedIn) {
+        if (isLoggedIn && currentDestination == AppDestination.Profile && initialDestination == null) {
+            try {
+                userProfile = loadProfile()
+            } catch (_: Exception) {
+                // Keep previously loaded profile visible on transient failure.
+            }
+        }
+    }
+
     Surface(
         modifier = Modifier.fillMaxSize(),
-        color = StaySuiteTheme.palette.canvas
+        color = StaySuiteTheme.palette.canvas,
     ) {
         if (isLoggedIn) {
             when (currentDestination) {
                 AppDestination.CheckingCompany -> {
                     Box(
                         modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
+                        contentAlignment = Alignment.Center,
                     ) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             CircularProgressIndicator(
                                 color = StaySuiteTheme.palette.accent,
                                 strokeWidth = 2.5.dp,
-                                modifier = Modifier.size(32.dp)
+                                modifier = Modifier.size(32.dp),
                             )
                             Text(
                                 text = "Loading your workspace...",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = StaySuiteTheme.palette.inkSecondary
+                                color = StaySuiteTheme.palette.inkSecondary,
                             )
                         }
                     }
@@ -175,10 +191,13 @@ fun StaySuiteApp(
                         onOpenCompanyRegistration = {
                             currentDestination = AppDestination.CompanyRegistration
                         },
+                        onOpenProfile = {
+                            currentDestination = AppDestination.Profile
+                        },
                         onLogout = {
                             pendingCompanySetup = false
                             onLogout()
-                        }
+                        },
                     )
                 }
 
@@ -190,9 +209,34 @@ fun StaySuiteApp(
                         onBackClick = {
                             currentDestination = AppDestination.Dashboard
                         },
+                        onContinueClick = { result ->
+                            userProfile = userProfile.copy(
+                                accountStatus = "ACTIVE",
+                                companyId = result.companyId,
+                            )
+                            currentDestination = AppDestination.Dashboard
+                        },
+                    )
+                }
+
+                AppDestination.Profile -> {
+                    BackHandler {
+                        currentDestination = AppDestination.Dashboard
+                    }
+                    UserProfileStatusScreen(
+                        email = userProfile.email,
+                        fullName = userProfile.fullName,
+                        accountStatus = userProfile.accountStatus,
+                        companyId = userProfile.companyId,
+                        onBackClick = {
+                            currentDestination = AppDestination.Dashboard
+                        },
+                        onRegisterCompanyClick = {
+                            currentDestination = AppDestination.CompanyRegistration
+                        },
                         onContinueClick = {
                             currentDestination = AppDestination.Dashboard
-                        }
+                        },
                     )
                 }
             }
@@ -207,7 +251,7 @@ fun StaySuiteApp(
                 onRegister = { email, password ->
                     pendingCompanySetup = true
                     onRegister(email, password)
-                }
+                },
             )
         }
     }
@@ -219,7 +263,7 @@ private fun StaySuiteAuthScreen(
     error: String?,
     onLogin: (String, String) -> Unit,
     onRegister: (String, String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     val palette = StaySuiteTheme.palette
     var isRegister by remember { mutableStateOf(false) }
@@ -235,7 +279,7 @@ private fun StaySuiteAuthScreen(
             .imePadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 24.dp),
-        verticalArrangement = Arrangement.Center
+        verticalArrangement = Arrangement.Center,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconBadge(
@@ -245,19 +289,19 @@ private fun StaySuiteAuthScreen(
                 iconTint = palette.accent,
                 size = 42.dp,
                 iconSize = 22.dp,
-                cornerRadius = 12.dp
+                cornerRadius = 12.dp,
             )
             Spacer(modifier = Modifier.width(12.dp))
             Column {
                 Text(
                     text = "StaySuite",
                     style = MaterialTheme.typography.headlineSmall,
-                    color = palette.inkPrimary
+                    color = palette.inkPrimary,
                 )
                 Text(
                     text = "Hotel Portfolio Management",
                     style = MaterialTheme.typography.bodySmall,
-                    color = palette.inkSecondary
+                    color = palette.inkSecondary,
                 )
             }
         }
@@ -267,7 +311,7 @@ private fun StaySuiteAuthScreen(
         Text(
             text = if (isRegister) "Create account" else "Welcome back",
             style = MaterialTheme.typography.headlineLarge,
-            color = palette.inkPrimary
+            color = palette.inkPrimary,
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
@@ -277,22 +321,22 @@ private fun StaySuiteAuthScreen(
                 "Sign in to monitor occupancy, bookings, attendance, and spend."
             },
             style = MaterialTheme.typography.bodyMedium,
-            color = palette.inkSecondary
+            color = palette.inkSecondary,
         )
 
         Spacer(modifier = Modifier.height(20.dp))
 
         GroupedCard(
             cornerRadius = 18.dp,
-            contentPadding = PaddingValues(16.dp)
+            contentPadding = PaddingValues(16.dp),
         ) {
             Text(
                 text = "Email address",
                 style = MaterialTheme.typography.labelMedium.copy(
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
                 ),
-                color = palette.inkPrimary
+                color = palette.inkPrimary,
             )
             Spacer(modifier = Modifier.height(6.dp))
             OutlinedTextField(
@@ -301,7 +345,7 @@ private fun StaySuiteAuthScreen(
                 placeholder = {
                     Text(
                         text = "name@company.com",
-                        color = palette.inkTertiary
+                        color = palette.inkTertiary,
                     )
                 },
                 singleLine = true,
@@ -309,16 +353,16 @@ private fun StaySuiteAuthScreen(
                 shape = RoundedCornerShape(12.dp),
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Email,
-                    imeAction = ImeAction.Next
+                    imeAction = ImeAction.Next,
                 ),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedContainerColor = palette.canvas,
                     unfocusedContainerColor = palette.canvas,
                     focusedBorderColor = palette.accent,
                     unfocusedBorderColor = palette.surfaceBorder,
-                    cursorColor = palette.accent
+                    cursorColor = palette.accent,
                 ),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
             )
 
             Spacer(modifier = Modifier.height(14.dp))
@@ -327,9 +371,9 @@ private fun StaySuiteAuthScreen(
                 text = "Password",
                 style = MaterialTheme.typography.labelMedium.copy(
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
                 ),
-                color = palette.inkPrimary
+                color = palette.inkPrimary,
             )
             Spacer(modifier = Modifier.height(6.dp))
             OutlinedTextField(
@@ -338,7 +382,7 @@ private fun StaySuiteAuthScreen(
                 placeholder = {
                     Text(
                         text = "Minimum 6 characters",
-                        color = palette.inkTertiary
+                        color = palette.inkTertiary,
                     )
                 },
                 singleLine = true,
@@ -347,16 +391,16 @@ private fun StaySuiteAuthScreen(
                 shape = RoundedCornerShape(12.dp),
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Password,
-                    imeAction = ImeAction.Done
+                    imeAction = ImeAction.Done,
                 ),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedContainerColor = palette.canvas,
                     unfocusedContainerColor = palette.canvas,
                     focusedBorderColor = palette.accent,
                     unfocusedBorderColor = palette.surfaceBorder,
-                    cursorColor = palette.accent
+                    cursorColor = palette.accent,
                 ),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
             )
         }
 
@@ -366,13 +410,13 @@ private fun StaySuiteAuthScreen(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp),
                 color = palette.roseSoft,
-                border = BorderStroke(1.dp, palette.roseInk.copy(alpha = 0.25f))
+                border = BorderStroke(1.dp, palette.roseInk.copy(alpha = 0.25f)),
             ) {
                 Text(
                     text = error,
                     style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
                     color = palette.roseInk,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                 )
             }
         }
@@ -393,25 +437,25 @@ private fun StaySuiteAuthScreen(
                 containerColor = palette.accent,
                 contentColor = Color.White,
                 disabledContainerColor = palette.accent.copy(alpha = 0.6f),
-                disabledContentColor = Color.White.copy(alpha = 0.9f)
+                disabledContentColor = Color.White.copy(alpha = 0.9f),
             ),
             modifier = Modifier
                 .fillMaxWidth()
-                .height(52.dp)
+                .height(52.dp),
         ) {
             if (isLoading) {
                 CircularProgressIndicator(
                     color = Color.White,
                     strokeWidth = 2.dp,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(20.dp),
                 )
             } else {
                 Text(
                     text = if (isRegister) "Create Account" else "Sign In",
                     style = MaterialTheme.typography.titleSmall.copy(
                         fontWeight = FontWeight.SemiBold,
-                        fontSize = 15.sp
-                    )
+                        fontSize = 15.sp,
+                    ),
                 )
             }
         }
@@ -420,7 +464,7 @@ private fun StaySuiteAuthScreen(
 
         TextButton(
             onClick = { isRegister = !isRegister },
-            modifier = Modifier.align(Alignment.CenterHorizontally)
+            modifier = Modifier.align(Alignment.CenterHorizontally),
         ) {
             Text(
                 text = if (isRegister) {
@@ -429,7 +473,7 @@ private fun StaySuiteAuthScreen(
                     "New to StaySuite? Create account"
                 },
                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = palette.accent
+                color = palette.accent,
             )
         }
     }
@@ -445,7 +489,7 @@ fun StaySuiteAppPreview() {
             error = null,
             onLogin = { _, _ -> },
             onRegister = { _, _ -> },
-            onLogout = {}
+            onLogout = {},
         )
     }
 }
@@ -461,7 +505,7 @@ fun StaySuiteAppDashboardPreview() {
             initialDestination = AppDestination.Dashboard,
             onLogin = { _, _ -> },
             onRegister = { _, _ -> },
-            onLogout = {}
+            onLogout = {},
         )
     }
 }
@@ -470,13 +514,27 @@ fun StaySuiteAppDashboardPreview() {
 @Composable
 fun StaySuiteAppCompanyRegistrationPreview() {
     StaySuiteDesignTheme {
-        com.example.stysuit.ui.company.CompanyRegistrationScreen(
-            state = com.example.stysuit.ui.company.CompanyRegistrationUiState(
+        CompanyRegistrationScreen(
+            state = CompanyRegistrationUiState(
                 companyName = "Harborline Hospitality",
                 contactName = "Asha Mehta",
-                phone = "+1 555 014 8890"
+                phone = "+1 555 014 8890",
             ),
-            onBackClick = {}
+            onBackClick = {},
+        )
+    }
+}
+
+@Preview(showBackground = true, widthDp = 390, heightDp = 844, name = "Account Profile")
+@Composable
+fun StaySuiteAppProfilePreview() {
+    StaySuiteDesignTheme {
+        UserProfileStatusScreen(
+            email = "asha@harborline.com",
+            fullName = "Asha Mehta",
+            accountStatus = "ACTIVE",
+            companyId = "cmp_8f42a9",
+            onBackClick = {},
         )
     }
 }

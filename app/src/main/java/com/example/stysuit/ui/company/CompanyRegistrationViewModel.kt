@@ -74,8 +74,4 @@ class CompanyRegistrationViewModel(
             }
         }
     }
-
-    fun clearError() {
-        _state.update { it.copy(error = null) }
-    }
 }

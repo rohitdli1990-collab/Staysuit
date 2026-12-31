@@ -16,8 +16,8 @@ import kotlinx.coroutines.withContext
 
 class PropertyRepository {
 
-    private val auth = FirebaseAuth.getInstance()
-    private val db = FirebaseFirestore.getInstance()
+    private val auth by lazy { FirebaseAuth.getInstance() }
+    private val db by lazy { FirebaseFirestore.getInstance() }
 
     suspend fun fetchProperties(): List<PropertyOption> = withContext(Dispatchers.IO) {
         val user = auth.currentUser ?: return@withContext emptyList()

@@ -22,7 +22,7 @@ android {
         buildConfigField(
             "String",
             "SUPABASE_URL",
-            "\"https://supabase.com/dashboard/project/qgbjgccwmcsyzkqazvai\""
+            "\"https://qgbjgccwmcsyzkqazvai.supabase.co\""
         )
 
         buildConfigField(

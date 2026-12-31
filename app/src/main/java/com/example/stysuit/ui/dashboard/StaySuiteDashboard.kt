@@ -40,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -76,19 +77,19 @@ fun StaySuiteDashboard(
     onAttendanceFilterSelected: (AttendanceFilter) -> Unit = {},
     onAddExpenseClick: () -> Unit = {},
     onAllExpensesClick: () -> Unit = {},
-    onExpenseFilterSelected: (ExpenseFilter) -> Unit = {}
+    onExpenseFilterSelected: (ExpenseFilter) -> Unit = {},
 ) {
     val palette = StaySuiteTheme.palette
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(palette.canvas)
+            .background(palette.canvas),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .statusBarsPadding()
+                .statusBarsPadding(),
         ) {
             Box(modifier = Modifier.weight(1f)) {
                 when (selectedTab) {
@@ -99,7 +100,7 @@ fun StaySuiteDashboard(
                         onNotificationsClick = onNotificationsClick,
                         onPropertyClick = { property -> onSelectProperty(property.id) },
                         onAddPropertyClick = onAddPropertyClick,
-                        onStaffingClick = { onTabSelected(StaySuiteTab.Attendance) }
+                        onStaffingClick = { onTabSelected(StaySuiteTab.Attendance) },
                     )
 
                     StaySuiteTab.Bookings -> BookingsScreen(
@@ -109,7 +110,7 @@ fun StaySuiteDashboard(
                         onNewBookingClick = onNewBookingClick,
                         onSearchQueryChange = onBookingSearchChange,
                         onFilterSelected = onBookingFilterSelected,
-                        onDaySelected = onBookingDaySelected
+                        onDaySelected = onBookingDaySelected,
                     )
 
                     StaySuiteTab.Attendance -> AttendanceScreen(
@@ -117,7 +118,7 @@ fun StaySuiteDashboard(
                         state = attendanceState,
                         onSwitchPropertyClick = onShowPropertySheet,
                         onLogShiftClick = onLogShiftClick,
-                        onFilterSelected = onAttendanceFilterSelected
+                        onFilterSelected = onAttendanceFilterSelected,
                     )
 
                     StaySuiteTab.Expenses -> ExpensesScreen(
@@ -126,14 +127,14 @@ fun StaySuiteDashboard(
                         onSwitchPropertyClick = onShowPropertySheet,
                         onAddExpenseClick = onAddExpenseClick,
                         onAllExpensesClick = onAllExpensesClick,
-                        onFilterSelected = onExpenseFilterSelected
+                        onFilterSelected = onExpenseFilterSelected,
                     )
                 }
             }
 
             StaySuiteBottomNavBar(
                 selectedTab = selectedTab,
-                onTabSelected = onTabSelected
+                onTabSelected = onTabSelected,
             )
         }
 
@@ -145,8 +146,8 @@ fun StaySuiteDashboard(
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
-                        onClick = onDismissPropertySheet
-                    )
+                        onClick = onDismissPropertySheet,
+                    ),
             ) {
                 SwitchPropertySheetContent(
                     state = switcherState,
@@ -164,8 +165,8 @@ fun StaySuiteDashboard(
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
-                            onClick = {}
-                        )
+                            onClick = {},
+                        ),
                 )
             }
         }
@@ -177,15 +178,20 @@ fun StaySuiteDashboardInteractive(
     modifier: Modifier = Modifier,
     initialTab: StaySuiteTab = StaySuiteTab.Overview,
     onOpenCompanyRegistration: () -> Unit = {},
-    onLogout: () -> Unit = {}
+    onOpenProfile: () -> Unit = {},
+    onLogout: () -> Unit = {},
 ) {
-    val propertyRepository = remember { PropertyRepository() }
+    val isInPreview = LocalInspectionMode.current
+    val propertyRepository = remember { if (isInPreview) null else PropertyRepository() }
     val scope = rememberCoroutineScope()
 
     var selectedTab by remember { mutableStateOf(initialTab) }
     var isSheetVisible by remember { mutableStateOf(false) }
     var isAccountDialogVisible by remember { mutableStateOf(false) }
     var isAddPropertyDialogVisible by remember { mutableStateOf(false) }
+    var isAddBookingDialogVisible by remember { mutableStateOf(false) }
+    var isLogAttendanceDialogVisible by remember { mutableStateOf(false) }
+    var isAddExpenseDialogVisible by remember { mutableStateOf(false) }
     var isSavingProperty by remember { mutableStateOf(false) }
     var addPropertyError by remember { mutableStateOf<String?>(null) }
 
@@ -197,8 +203,9 @@ fun StaySuiteDashboardInteractive(
     var expensesState by remember { mutableStateOf(StaySuiteSampleData.expensesState) }
 
     LaunchedEffect(Unit) {
+        val repo = propertyRepository ?: return@LaunchedEffect
         try {
-            val remoteProperties = propertyRepository.fetchProperties()
+            val remoteProperties = repo.fetchProperties()
             if (remoteProperties.isNotEmpty()) {
                 properties = remoteProperties
                 hasLoadedFromDb = true
@@ -221,7 +228,7 @@ fun StaySuiteDashboardInteractive(
             "${properties.size} ${if (properties.size == 1) "property" else "properties"}"
         },
         totalRooms = totalRoomsAll,
-        properties = properties
+        properties = properties,
     )
 
     val filteredOverviewState = if (selectedProperty != null) {
@@ -236,7 +243,7 @@ fun StaySuiteDashboardInteractive(
             occupiedRooms = selectedProperty.occupiedRooms,
             totalRooms = selectedProperty.roomsCount,
             availableRooms = available,
-            propertyOccupancies = listOf(selectedProperty)
+            propertyOccupancies = listOf(selectedProperty),
         )
     } else {
         val percent = if (totalRoomsAll > 0) {
@@ -250,13 +257,13 @@ fun StaySuiteDashboardInteractive(
             occupiedRooms = totalOccupiedAll,
             totalRooms = totalRoomsAll,
             availableRooms = available,
-            propertyOccupancies = properties
+            propertyOccupancies = properties,
         )
     }
 
     val filteredBookingsState = if (selectedProperty != null) {
         bookingsState.copy(
-            reservations = bookingsState.reservations.filter { it.propertyName == selectedProperty.name }
+            reservations = bookingsState.reservations.filter { it.propertyName == selectedProperty.name },
         )
     } else {
         bookingsState
@@ -270,7 +277,7 @@ fun StaySuiteDashboardInteractive(
             lateCount = logs.count { it.status == AttendanceStatus.Late },
             notInCount = logs.count { it.status == AttendanceStatus.NotIn },
             checkedInCount = logs.count { it.status != AttendanceStatus.NotIn },
-            totalScheduled = logs.size
+            totalScheduled = logs.size,
         )
     } else {
         attendanceState
@@ -278,7 +285,7 @@ fun StaySuiteDashboardInteractive(
 
     val filteredExpensesState = if (selectedProperty != null) {
         expensesState.copy(
-            recentExpenses = expensesState.recentExpenses.filter { it.propertyName == selectedProperty.name }
+            recentExpenses = expensesState.recentExpenses.filter { it.propertyName == selectedProperty.name },
         )
     } else {
         expensesState
@@ -302,6 +309,7 @@ fun StaySuiteDashboardInteractive(
             isAddPropertyDialogVisible = true
         },
         onNotificationsClick = { isAccountDialogVisible = true },
+        onNewBookingClick = { isAddBookingDialogVisible = true },
         onBookingSearchChange = { query ->
             bookingsState = bookingsState.copy(searchQuery = query)
         },
@@ -313,18 +321,20 @@ fun StaySuiteDashboardInteractive(
                 selectedDateLabel = "${clicked.dayOfWeek}, ${clicked.dayNumber} Oct",
                 weekDays = bookingsState.weekDays.map { day ->
                     day.copy(isSelected = day.dayNumber == clicked.dayNumber)
-                }
+                },
             )
         },
+        onLogShiftClick = { isLogAttendanceDialogVisible = true },
         onAttendanceFilterSelected = { filter ->
             attendanceState = attendanceState.copy(selectedFilter = filter)
         },
+        onAddExpenseClick = { isAddExpenseDialogVisible = true },
         onAllExpensesClick = {
             expensesState = expensesState.copy(selectedFilter = ExpenseFilter.All)
         },
         onExpenseFilterSelected = { filter ->
             expensesState = expensesState.copy(selectedFilter = filter)
-        }
+        },
     )
 
     if (isAccountDialogVisible) {
@@ -340,6 +350,10 @@ fun StaySuiteDashboardInteractive(
                 isAccountDialogVisible = false
                 isSheetVisible = true
             },
+            onOpenProfile = {
+                isAccountDialogVisible = false
+                onOpenProfile()
+            },
             onRegisterCompany = {
                 isAccountDialogVisible = false
                 onOpenCompanyRegistration()
@@ -347,7 +361,7 @@ fun StaySuiteDashboardInteractive(
             onLogout = {
                 isAccountDialogVisible = false
                 onLogout()
-            }
+            },
         )
     }
 
@@ -366,10 +380,12 @@ fun StaySuiteDashboardInteractive(
                     isSavingProperty = true
                     addPropertyError = null
                     try {
-                        val saved = propertyRepository.addProperty(
+                        val repo = propertyRepository
+                            ?: throw Exception("Preview mode cannot write to Firestore.")
+                        val saved = repo.addProperty(
                             name = name,
                             roomsCount = roomsCount,
-                            occupiedRooms = occupiedRooms
+                            occupiedRooms = occupiedRooms,
                         )
                         properties = if (hasLoadedFromDb) {
                             properties + saved
@@ -385,9 +401,214 @@ fun StaySuiteDashboardInteractive(
                         isSavingProperty = false
                     }
                 }
-            }
+            },
         )
     }
+
+    if (isAddBookingDialogVisible) {
+        QuickEntryDialog(
+            title = "New booking",
+            subtitle = "Add a reservation to ${selectedProperty?.name ?: "your portfolio"}.",
+            primaryLabel = "Guest name",
+            primaryPlaceholder = "e.g. Jordan Lee",
+            secondaryLabel = "Room & time",
+            secondaryPlaceholder = "e.g. Room 210 · 3:00 PM",
+            confirmText = "Add booking",
+            onDismiss = { isAddBookingDialogVisible = false },
+            onConfirm = { guest, detail ->
+                val propertyName = selectedProperty?.name
+                    ?: properties.firstOrNull()?.name
+                    ?: "StaySuite"
+                val id = "BK-${2500 + bookingsState.reservations.size}"
+                val newItem = ReservationItem(
+                    id = id,
+                    guestName = guest,
+                    propertyName = propertyName,
+                    details = "$id · $detail",
+                    status = BookingStatus.Confirmed,
+                )
+                bookingsState = bookingsState.copy(
+                    arrivalsCount = bookingsState.arrivalsCount + 1,
+                    reservations = listOf(newItem) + bookingsState.reservations,
+                )
+                isAddBookingDialogVisible = false
+            },
+        )
+    }
+
+    if (isLogAttendanceDialogVisible) {
+        QuickEntryDialog(
+            title = "Log check-in",
+            subtitle = "Record a staff check-in for ${selectedProperty?.name ?: "your team"}.",
+            primaryLabel = "Staff name",
+            primaryPlaceholder = "e.g. Priya Nair",
+            secondaryLabel = "Department & time",
+            secondaryPlaceholder = "e.g. Front desk · 8:05 AM",
+            confirmText = "Log shift",
+            onDismiss = { isLogAttendanceDialogVisible = false },
+            onConfirm = { staffName, detail ->
+                val propertyName = selectedProperty?.name
+                    ?: properties.firstOrNull()?.name
+                    ?: "StaySuite"
+                val newLog = StaffLogItem(
+                    id = "staff-${attendanceState.staffLogs.size + 1}",
+                    name = staffName,
+                    propertyName = propertyName,
+                    details = detail,
+                    status = AttendanceStatus.OnTime,
+                    departmentIcon = StaffDepartmentIcon.FrontDesk,
+                )
+                attendanceState = attendanceState.copy(
+                    checkedInCount = attendanceState.checkedInCount + 1,
+                    totalScheduled = attendanceState.totalScheduled + 1,
+                    onTimeCount = attendanceState.onTimeCount + 1,
+                    staffLogs = listOf(newLog) + attendanceState.staffLogs,
+                )
+                isLogAttendanceDialogVisible = false
+            },
+        )
+    }
+
+    if (isAddExpenseDialogVisible) {
+        QuickEntryDialog(
+            title = "Add expense",
+            subtitle = "Log a new expense for ${selectedProperty?.name ?: "your portfolio"}.",
+            primaryLabel = "Expense title",
+            primaryPlaceholder = "e.g. Lobby flowers",
+            secondaryLabel = "Amount (USD)",
+            secondaryPlaceholder = "e.g. 145.00",
+            secondaryKeyboardType = KeyboardType.Decimal,
+            confirmText = "Add expense",
+            onDismiss = { isAddExpenseDialogVisible = false },
+            onConfirm = { title, rawAmount ->
+                val propertyName = selectedProperty?.name
+                    ?: properties.firstOrNull()?.name
+                    ?: "StaySuite"
+                val formatted = if (rawAmount.startsWith("$")) rawAmount else "$$rawAmount"
+                val newExpense = ExpenseItem(
+                    id = "exp-${expensesState.recentExpenses.size + 1}",
+                    title = title,
+                    propertyName = propertyName,
+                    details = "Supplies · Today",
+                    amountFormatted = formatted,
+                    status = ExpenseStatus.Pending,
+                    categoryIcon = ExpenseCategoryIcon.Supplies,
+                )
+                expensesState = expensesState.copy(
+                    recentExpenses = listOf(newExpense) + expensesState.recentExpenses,
+                )
+                isAddExpenseDialogVisible = false
+            },
+        )
+    }
+}
+
+@Composable
+private fun QuickEntryDialog(
+    title: String,
+    subtitle: String,
+    primaryLabel: String,
+    primaryPlaceholder: String,
+    secondaryLabel: String,
+    secondaryPlaceholder: String,
+    confirmText: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String, String) -> Unit,
+    secondaryKeyboardType: KeyboardType = KeyboardType.Text,
+) {
+    val palette = StaySuiteTheme.palette
+    var primaryValue by remember { mutableStateOf("") }
+    var secondaryValue by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = palette.surface,
+        shape = RoundedCornerShape(22.dp),
+        title = {
+            Column {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 19.sp),
+                    color = palette.inkPrimary,
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.inkSecondary,
+                )
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                DialogTextField(
+                    label = primaryLabel,
+                    value = primaryValue,
+                    placeholder = primaryPlaceholder,
+                    enabled = true,
+                    onValueChange = {
+                        primaryValue = it
+                        error = null
+                    },
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Words,
+                        imeAction = ImeAction.Next,
+                    ),
+                )
+                DialogTextField(
+                    label = secondaryLabel,
+                    value = secondaryValue,
+                    placeholder = secondaryPlaceholder,
+                    enabled = true,
+                    onValueChange = {
+                        secondaryValue = it
+                        error = null
+                    },
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = secondaryKeyboardType,
+                        imeAction = ImeAction.Done,
+                    ),
+                )
+                if (error != null) {
+                    Text(
+                        text = error.orEmpty(),
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                        color = palette.roseInk,
+                    )
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(
+                    text = "Cancel",
+                    color = palette.inkSecondary,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val p = primaryValue.trim()
+                    val s = secondaryValue.trim()
+                    if (p.isBlank() || s.isBlank()) {
+                        error = "Please fill in both fields."
+                    } else {
+                        onConfirm(p, s)
+                    }
+                },
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = palette.accent,
+                    contentColor = Color.White,
+                ),
+            ) {
+                Text(text = confirmText, fontWeight = FontWeight.SemiBold)
+            }
+        },
+    )
 }
 
 @Composable
@@ -395,7 +616,7 @@ private fun AddPropertyDialog(
     isSaving: Boolean,
     error: String?,
     onDismiss: () -> Unit,
-    onSubmit: (name: String, roomsCount: Int, occupiedRooms: Int) -> Unit
+    onSubmit: (name: String, roomsCount: Int, occupiedRooms: Int) -> Unit,
 ) {
     val palette = StaySuiteTheme.palette
     var name by remember { mutableStateOf("") }
@@ -414,13 +635,13 @@ private fun AddPropertyDialog(
                 Text(
                     text = "Add property",
                     style = MaterialTheme.typography.titleMedium.copy(fontSize = 19.sp),
-                    color = palette.inkPrimary
+                    color = palette.inkPrimary,
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = "Save a new property to Firestore.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = palette.inkSecondary
+                    color = palette.inkSecondary,
                 )
             }
         },
@@ -437,8 +658,8 @@ private fun AddPropertyDialog(
                     },
                     keyboardOptions = KeyboardOptions(
                         capitalization = KeyboardCapitalization.Words,
-                        imeAction = ImeAction.Next
-                    )
+                        imeAction = ImeAction.Next,
+                    ),
                 )
                 DialogTextField(
                     label = "Total rooms",
@@ -451,8 +672,8 @@ private fun AddPropertyDialog(
                     },
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Number,
-                        imeAction = ImeAction.Next
-                    )
+                        imeAction = ImeAction.Next,
+                    ),
                 )
                 DialogTextField(
                     label = "Occupied rooms (optional)",
@@ -465,21 +686,21 @@ private fun AddPropertyDialog(
                     },
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Number,
-                        imeAction = ImeAction.Done
-                    )
+                        imeAction = ImeAction.Done,
+                    ),
                 )
                 if (displayError != null) {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(10.dp),
                         color = palette.roseSoft,
-                        border = BorderStroke(1.dp, palette.roseInk.copy(alpha = 0.25f))
+                        border = BorderStroke(1.dp, palette.roseInk.copy(alpha = 0.25f)),
                     ) {
                         Text(
                             text = displayError,
                             style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
                             color = palette.roseInk,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                         )
                     }
                 }
@@ -488,12 +709,12 @@ private fun AddPropertyDialog(
         dismissButton = {
             TextButton(
                 onClick = onDismiss,
-                enabled = !isSaving
+                enabled = !isSaving,
             ) {
                 Text(
                     text = "Cancel",
                     color = palette.inkSecondary,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
                 )
             }
         },
@@ -514,25 +735,25 @@ private fun AddPropertyDialog(
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = palette.accent,
-                    contentColor = Color.White
-                )
+                    contentColor = Color.White,
+                ),
             ) {
                 if (isSaving) {
                     CircularProgressIndicator(
                         color = Color.White,
                         strokeWidth = 2.dp,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(16.dp),
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(text = "Saving...")
                 } else {
                     Text(
                         text = "Save",
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
                     )
                 }
             }
-        }
+        },
     )
 }
 
@@ -543,7 +764,7 @@ private fun DialogTextField(
     placeholder: String,
     enabled: Boolean,
     onValueChange: (String) -> Unit,
-    keyboardOptions: KeyboardOptions
+    keyboardOptions: KeyboardOptions,
 ) {
     val palette = StaySuiteTheme.palette
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -551,9 +772,9 @@ private fun DialogTextField(
             text = label,
             style = MaterialTheme.typography.labelMedium.copy(
                 fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.SemiBold,
             ),
-            color = palette.inkPrimary
+            color = palette.inkPrimary,
         )
         Spacer(modifier = Modifier.height(4.dp))
         OutlinedTextField(
@@ -563,7 +784,7 @@ private fun DialogTextField(
                 Text(
                     text = placeholder,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = palette.inkTertiary
+                    color = palette.inkTertiary,
                 )
             },
             singleLine = true,
@@ -575,9 +796,9 @@ private fun DialogTextField(
                 unfocusedContainerColor = palette.canvas,
                 focusedBorderColor = palette.accent,
                 unfocusedBorderColor = palette.surfaceBorder,
-                cursorColor = palette.accent
+                cursorColor = palette.accent,
             ),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth(),
         )
     }
 }
@@ -588,8 +809,9 @@ private fun DashboardQuickActionsDialog(
     onDismiss: () -> Unit,
     onAddProperty: () -> Unit,
     onSwitchProperty: () -> Unit,
+    onOpenProfile: () -> Unit,
     onRegisterCompany: () -> Unit,
-    onLogout: () -> Unit
+    onLogout: () -> Unit,
 ) {
     val palette = StaySuiteTheme.palette
     AlertDialog(
@@ -601,42 +823,48 @@ private fun DashboardQuickActionsDialog(
                 Text(
                     text = "StaySuite menu",
                     style = MaterialTheme.typography.titleMedium,
-                    color = palette.inkPrimary
+                    color = palette.inkPrimary,
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = "Viewing: $selectedPropertyLabel",
                     style = MaterialTheme.typography.bodySmall,
-                    color = palette.inkSecondary
+                    color = palette.inkSecondary,
                 )
             }
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 QuickActionRow(
+                    iconRes = R.drawable.ic_ss_people,
+                    title = "Account profile",
+                    subtitle = "View user status and company ID",
+                    onClick = onOpenProfile,
+                )
+                QuickActionRow(
                     iconRes = R.drawable.ic_ss_plus,
                     title = "Add property",
                     subtitle = "Save a new property to Firestore",
-                    onClick = onAddProperty
+                    onClick = onAddProperty,
                 )
                 QuickActionRow(
                     iconRes = R.drawable.ic_ss_building,
                     title = "Register company",
                     subtitle = "Create a company via CompanyRepository",
-                    onClick = onRegisterCompany
+                    onClick = onRegisterCompany,
                 )
                 QuickActionRow(
                     iconRes = R.drawable.ic_ss_home,
                     title = "Switch property",
                     subtitle = "Filter dashboard data by property",
-                    onClick = onSwitchProperty
+                    onClick = onSwitchProperty,
                 )
                 QuickActionRow(
                     iconRes = R.drawable.ic_ss_departure,
                     title = "Sign out",
                     subtitle = "Return to the login screen",
                     isDestructive = true,
-                    onClick = onLogout
+                    onClick = onLogout,
                 )
             }
         },
@@ -645,10 +873,10 @@ private fun DashboardQuickActionsDialog(
                 Text(
                     text = "Close",
                     color = palette.inkSecondary,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
                 )
             }
-        }
+        },
     )
 }
 
@@ -658,7 +886,7 @@ private fun QuickActionRow(
     title: String,
     subtitle: String,
     onClick: () -> Unit,
-    isDestructive: Boolean = false
+    isDestructive: Boolean = false,
 ) {
     val palette = StaySuiteTheme.palette
     Surface(
@@ -667,29 +895,29 @@ private fun QuickActionRow(
             .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(12.dp),
-        color = if (isDestructive) palette.roseSoft else palette.canvas
+        color = if (isDestructive) palette.roseSoft else palette.canvas,
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
                 painter = painterResource(iconRes),
                 contentDescription = null,
                 tint = if (isDestructive) palette.roseInk else palette.sageInk,
-                modifier = Modifier.size(19.dp)
+                modifier = Modifier.size(19.dp),
             )
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                    color = if (isDestructive) palette.roseInk else palette.inkPrimary
+                    color = if (isDestructive) palette.roseInk else palette.inkPrimary,
                 )
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = palette.inkSecondary
+                    color = palette.inkSecondary,
                 )
             }
         }
@@ -707,7 +935,7 @@ fun SwitchPropertySheetPreview() {
             attendanceState = StaySuiteSampleData.attendanceState,
             expensesState = StaySuiteSampleData.expensesState,
             selectedTab = StaySuiteTab.Overview,
-            isPropertySheetVisible = true
+            isPropertySheetVisible = true,
         )
     }
 }

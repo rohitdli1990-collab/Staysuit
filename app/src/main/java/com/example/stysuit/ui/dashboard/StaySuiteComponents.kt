@@ -147,8 +147,8 @@ fun ScreenHeader(
 fun PrimaryActionPillButton(
     label: String,
     @DrawableRes iconRes: Int,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit = {},
-    modifier: Modifier = Modifier
 ) {
     val palette = StaySuiteTheme.palette
     Surface(

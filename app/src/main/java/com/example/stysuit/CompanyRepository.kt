@@ -26,8 +26,8 @@ data class CompanyCreationResult(
 
 class CompanyRepository {
 
-    private val auth = FirebaseAuth.getInstance()
-    private val client = OkHttpClient()
+    private val auth by lazy { FirebaseAuth.getInstance() }
+    private val client by lazy { OkHttpClient() }
 
     suspend fun createCompany(
         companyName: String,
@@ -63,27 +63,31 @@ class CompanyRepository {
 
         client.newCall(request).execute().use { response ->
 
-            val responseText = response.body?.string()
-                ?: throw Exception("Empty server response.")
+            val responseText = response.body.string()
+                .ifBlank { throw Exception("Empty server response.") }
 
-            val result = JSONObject(responseText)
+            val result = try {
+                JSONObject(responseText)
+            } catch (_: Exception) {
+                throw Exception("Server returned an unexpected response (${response.code}).")
+            }
 
             if (!response.isSuccessful || !result.optBoolean("success")) {
                 throw Exception(
-                    result.optString("error", "Company registration failed.")
+                    result.optString("error", "Company registration failed (${response.code}).")
                 )
             }
 
             val companyId = result.optString("companyId")
             val role = result.optString("role")
 
-            if (companyId.isBlank() || role != "COMPANY_ADMIN") {
+            if (companyId.isBlank() || (role != "COMPANY_ADMIN")) {
                 throw Exception("Invalid company registration response.")
             }
 
             CompanyCreationResult(
                 companyId = companyId,
-                role = role
+                role = role,
             )
         }
     }

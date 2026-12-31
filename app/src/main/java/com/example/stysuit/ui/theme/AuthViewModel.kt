@@ -40,7 +40,7 @@ class AuthViewModel : ViewModel() {
     }
 
     fun register(email: String, password: String) {
-        if (email.isBlank() || password.length < 6) {
+        if (email.isBlank() || (password.length < 6)) {
             _state.value = AuthState(
                 error = "Enter a valid email and password (minimum 6 characters)."
             )

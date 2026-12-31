@@ -12,8 +12,8 @@ import kotlinx.coroutines.tasks.await
 
 class AuthRepository {
 
-    private val auth = FirebaseAuth.getInstance()
-    private val profileRepository = UserProfileRepository()
+    private val auth by lazy { FirebaseAuth.getInstance() }
+    private val profileRepository by lazy { UserProfileRepository() }
 
     val currentUser
         get() = auth.currentUser

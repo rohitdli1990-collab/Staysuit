@@ -13,20 +13,22 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.shape.RoundedCornerShape
 import com.example.stysuit.ui.dashboard.GroupedCard
 import com.example.stysuit.ui.dashboard.IconBadge
+import com.example.stysuit.ui.dashboard.IconSquareButton
 import com.example.stysuit.ui.dashboard.StatusPill
 import com.example.stysuit.ui.dashboard.StaySuiteDesignTheme
 import com.example.stysuit.ui.dashboard.StaySuiteDivider
@@ -36,10 +38,18 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.tasks.await
 
+@Immutable
+data class UserProfile(
+    val email: String = "",
+    val fullName: String = "",
+    val accountStatus: String = "PENDING",
+    val companyId: String? = null,
+)
+
 class UserProfileRepository {
 
-    private val auth = FirebaseAuth.getInstance()
-    private val db = FirebaseFirestore.getInstance()
+    private val auth by lazy { FirebaseAuth.getInstance() }
+    private val db by lazy { FirebaseFirestore.getInstance() }
 
     suspend fun createPendingProfile() {
         val user = auth.currentUser ?: return
@@ -56,20 +66,28 @@ class UserProfileRepository {
             "email" to (user.email ?: ""),
             "fullName" to "",
             "accountStatus" to "PENDING",
-            "createdAt" to FieldValue.serverTimestamp()
+            "createdAt" to FieldValue.serverTimestamp(),
         )
 
         profileRef.set(profile).await()
     }
 
-    suspend fun getCompanyId(): String? {
-        val user = auth.currentUser ?: return null
+    suspend fun getProfile(): UserProfile {
+        val user = auth.currentUser ?: return UserProfile()
         val snapshot = db.collection("users")
             .document(user.uid)
             .get()
             .await()
-        return snapshot.getString("companyId")?.takeIf { it.isNotBlank() }
+
+        return UserProfile(
+            email = snapshot.getString("email").orEmpty().ifBlank { user.email.orEmpty() },
+            fullName = snapshot.getString("fullName").orEmpty(),
+            accountStatus = snapshot.getString("accountStatus").orEmpty().ifBlank { "PENDING" },
+            companyId = snapshot.getString("companyId")?.takeIf { it.isNotBlank() },
+        )
     }
+
+    suspend fun getCompanyId(): String? = getProfile().companyId
 
     suspend fun hasCompany(): Boolean = getCompanyId() != null
 }
@@ -81,8 +99,9 @@ fun UserProfileStatusScreen(
     accountStatus: String,
     companyId: String?,
     modifier: Modifier = Modifier,
+    onBackClick: (() -> Unit)? = null,
     onRegisterCompanyClick: () -> Unit = {},
-    onContinueClick: () -> Unit = {}
+    onContinueClick: () -> Unit = {},
 ) {
     val palette = StaySuiteTheme.palette
     val isActive = accountStatus.equals("ACTIVE", ignoreCase = true)
@@ -94,9 +113,18 @@ fun UserProfileStatusScreen(
             .statusBarsPadding()
             .navigationBarsPadding()
             .padding(horizontal = 16.dp, vertical = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            if (onBackClick != null) {
+                IconSquareButton(
+                    iconRes = R.drawable.ic_ss_chevron_left,
+                    contentDescription = "Back",
+                    onClick = onBackClick,
+                    size = 40.dp,
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+            }
             IconBadge(
                 iconRes = R.drawable.ic_ss_people,
                 contentDescription = null,
@@ -104,26 +132,26 @@ fun UserProfileStatusScreen(
                 iconTint = palette.sageInk,
                 size = 42.dp,
                 iconSize = 22.dp,
-                cornerRadius = 12.dp
+                cornerRadius = 12.dp,
             )
             Spacer(modifier = Modifier.width(12.dp))
             Column {
                 Text(
                     text = "Account profile",
                     style = MaterialTheme.typography.headlineSmall,
-                    color = palette.inkPrimary
+                    color = palette.inkPrimary,
                 )
                 Text(
                     text = "Synced with Firestore users collection",
                     style = MaterialTheme.typography.bodySmall,
-                    color = palette.inkSecondary
+                    color = palette.inkSecondary,
                 )
             }
         }
 
         GroupedCard(
             cornerRadius = 16.dp,
-            contentPadding = PaddingValues(0.dp)
+            contentPadding = PaddingValues(0.dp),
         ) {
             ProfileDetailRow(label = "Email", value = email.ifBlank { "Not set" })
             StaySuiteDivider(modifier = Modifier.padding(horizontal = 16.dp))
@@ -133,24 +161,24 @@ fun UserProfileStatusScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = "Account status",
                     style = MaterialTheme.typography.bodyMedium,
                     color = palette.inkSecondary,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
                 )
                 StatusPill(
                     text = accountStatus,
                     containerColor = if (isActive) palette.sageSoft else palette.amberSoft,
-                    contentColor = if (isActive) palette.sageInk else palette.amberInk
+                    contentColor = if (isActive) palette.sageInk else palette.amberInk,
                 )
             }
             StaySuiteDivider(modifier = Modifier.padding(horizontal = 16.dp))
             ProfileDetailRow(
                 label = "Company ID",
-                value = companyId ?: "Not registered"
+                value = companyId ?: "Not registered",
             )
         }
 
@@ -162,15 +190,15 @@ fun UserProfileStatusScreen(
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = palette.accent,
-                    contentColor = Color.White
+                    contentColor = Color.White,
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(50.dp)
+                    .height(50.dp),
             ) {
                 Text(
                     text = "Register company",
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                 )
             }
         } else {
@@ -179,15 +207,15 @@ fun UserProfileStatusScreen(
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = palette.accent,
-                    contentColor = Color.White
+                    contentColor = Color.White,
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(50.dp)
+                    .height(50.dp),
             ) {
                 Text(
                     text = "Open dashboard",
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                 )
             }
         }
@@ -197,25 +225,25 @@ fun UserProfileStatusScreen(
 @Composable
 private fun ProfileDetailRow(
     label: String,
-    value: String
+    value: String,
 ) {
     val palette = StaySuiteTheme.palette
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.bodyMedium,
             color = palette.inkSecondary,
-            modifier = Modifier.weight(1f)
+            modifier = Modifier.weight(1f),
         )
         Text(
             text = value,
             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-            color = palette.inkPrimary
+            color = palette.inkPrimary,
         )
     }
 }
@@ -228,7 +256,8 @@ fun UserProfileStatusPreview() {
             email = "asha@harborline.com",
             fullName = "Asha Mehta",
             accountStatus = "PENDING",
-            companyId = null
+            companyId = null,
+            onBackClick = {},
         )
     }
 }
